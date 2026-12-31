@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
-import Groq from 'groq-sdk';
+import { GoogleGenAI } from '@google/genai';
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 export async function POST(req: Request) {
   try {
     const { input, notes } = await req.json();
 
-    if (!process.env.GROQ_API_KEY) {
+    if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json(
-        { error: 'GROQ_API_KEY belum diatur di .env.local' },
+        { error: 'GEMINI_API_KEY belum diatur di .env.local' },
         { status: 500 }
       );
     }
@@ -32,7 +32,7 @@ Aturan wajib:
 6. Kenaikan jarak mingguan harus realistis dan aman (sekitar 5-10% per minggu, lalu turun di minggu Taper/Race Week).
 7. Total jarak "totalKm" di tiap minggu harus sama dengan penjumlahan "distanceKm" seluruh workout di minggu tersebut.
 
-Kembalikan JSON dengan struktur PERSIS seperti ini:
+Kembalikan HANYA objek JSON valid dengan struktur PERSIS seperti ini:
 {
   "advice": "Ringkasan evaluasi target, tips sesuai catatan pelari, dan strategi race day (maks 200 kata).",
   "paceZones": {
@@ -62,25 +62,16 @@ Kembalikan JSON dengan struktur PERSIS seperti ini:
   ]
 }`;
 
-    const completion = await groq.chat.completions.create({
-      model: 'meta-llama/llama-prompt-guard-2-86m',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Kamu adalah pelatih lari profesional berbahasa Indonesia. Selalu jawab HANYA dengan objek JSON yang valid sesuai skema yang diminta.',
-        },
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-      temperature: 0.6,
-      max_tokens: 6000,
-      response_format: { type: 'json_object' },
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        temperature: 0.6,
+      },
     });
 
-    const rawContent = completion.choices[0]?.message?.content;
+    const rawContent = response.text;
     if (!rawContent) {
       throw new Error('Respons AI kosong');
     }
@@ -88,9 +79,9 @@ Kembalikan JSON dengan struktur PERSIS seperti ini:
     const parsed = JSON.parse(rawContent);
     return NextResponse.json(parsed);
   } catch (error) {
-    console.error('Groq API Error:', error);
+    console.error('Gemini API Error:', error);
     return NextResponse.json(
-      { error: 'Gagal membuat jadwal dengan Groq AI. Coba lagi.' },
+      { error: 'Gagal membuat jadwal dengan Gemini AI. Coba lagi.' },
       { status: 500 }
     );
   }
